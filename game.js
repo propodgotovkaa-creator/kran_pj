@@ -9,7 +9,7 @@ const words=[
  ['гриб','брюки','пряник','кресло','скрипка','крючок','брелок','креветка','абрикос','треугольник']
 ];
 const art={};
-function load(key){const img=new Image();art[key]=img;return new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src='art/'+key+'.webp?v=4'});}
+function load(key){const img=new Image();art[key]=img;return new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src='art/'+key+'.webp?v=6'});}
 const looseParts=['part3','part4','part5','part6','part7','4-4','4-7','4-8',...Array.from({length:8},(_,i)=>'hardware'+i)];
 const assets=Promise.all(['hall','5-0','5-1','5-4',...looseParts,...words.flatMap((row,i)=>row.map((_,j)=>i+'-'+j))].map(load));
 const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
