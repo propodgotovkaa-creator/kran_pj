@@ -9,11 +9,12 @@ const words=[
  ['гриб','брюки','пряник','кресло','скрипка','крючок','брелок','креветка','абрикос','треугольник']
 ];
 const art={};
-function load(key){const img=new Image();art[key]=img;return new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src='art/'+key+'.webp'});}
-const assets=Promise.all(['hall',...Array.from({length:4},(_,i)=>'wreck'+i),...Array.from({length:8},(_,i)=>'part'+i),...Array.from({length:6},(_,i)=>Array.from({length:i===5?6:10},(_,j)=>i+'-'+j)).flat()].map(load));
+function load(key){const img=new Image();art[key]=img;return new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src='art/'+key+'.webp?v=3'});}
+const looseParts=['part3','part4','part5','part6','part7','4-4','4-7','4-8',...Array.from({length:8},(_,i)=>'hardware'+i)];
+const assets=Promise.all(['hall','intake','5-0','5-1','5-4',...looseParts,...words.flatMap((row,i)=>row.map((_,j)=>i+'-'+j))].map(load));
 const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
 const held=new Set(),keys=new Set(),touches=new Map();
-let engine,mode=0,phase='menu',scrap=[],finds=[],bins=[],links=[],drag=null,elapsed=0,count=0,charge=true,particles=[],hintTimer=0;
+let engine,mode=0,phase='menu',scrap=[],finds=[],turn=null,links=[],drag=null,elapsed=0,count=0,charge=true,particles=[],hintTimer=0;
 let crane={x:480,y:210,v:0},audioCtx,master,hum,muted=false;
 const pitch=(f,duration,volume=.05,type='sine',end=f)=>{
  if(!audioCtx||muted)return;
@@ -35,46 +36,30 @@ function line(x,y,X,Y,color,width){ctx.strokeStyle=color;ctx.lineWidth=width;ctx
 function round(x,y,w,h,r,fill,stroke){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.lineWidth=3;ctx.strokeStyle=stroke;ctx.stroke()}}
 function addBody(b){Composite.add(engine.world,b);return b}
 function wall(x,y,w,h){return addBody(Bodies.rectangle(x,y,w,h,{isStatic:true,friction:.75}))}
-function makeBin(x,color){
- const b={x,color,parts:[]};
- for(const [dx,dy,w,h] of [[0,36,182,10],[-89,2,9,70],[89,2,9,70]]){
-  const body=wall(x+dx,360+dy,w,h);body.collisionFilter.category=2;
-  b.parts.push({dx,dy,body});
- }
- return b;
-}
 function begin(m){
  if(engine){Composite.clear(engine.world,false);Engine.clear(engine)}
  mode=m;engine=Engine.create({positionIterations:8,velocityIterations:6});engine.gravity.y=1.12;
- scrap=[];links=[];finds=[];bins=[];particles=[];clearInput();count=0;drag=null;charge=true;elapsed=0;crane={x:571,y:209,v:0};
- wall(640,585,1500,24);wall(125,400,14,450);wall(1300,395,24,500);
+ scrap=[];links=[];finds=[];turn=null;particles=[];clearInput();count=0;drag=null;charge=true;elapsed=0;crane={x:571,y:209,v:0};
+ wall(640,585,1500,24);wall(125,400,14,450);wall(1286,550,20,80);
+ const bed=wall(1080,413,710,18);bed.label="belt";
  const order=Array.from({length:10},(_,i)=>i);
  for(let i=9;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
- order.forEach((id,i)=>{const x=235+(i%5)*105+(i>=5?14:0),y=i>=5?542:483;finds.push({id,x,y,homeX:x,homeY:y,state:'hidden'})});
- // Back-to-front placement follows the approved screen. Resting pieces wake when disturbed.
- const layout=[
- ['wreck3',265,462,310,-.11],['wreck3',485,471,248,.19],['wreck0',247,361,338,-.14],
- ['wreck1',428,398,280,.12],['wreck2',249,457,225,-.19],['part3',374,465,227,-.38],
- ['4-7',376,427,108,.28],['part1',579,459,110,-.39],['part2',207,493,139,.49],
- ['part4',480,493,79,-.43],['4-7',494,508,111,.25],['part3',624,511,139,-.28],
- ['part1',524,478,118,.30],['part4',658,488,60,-.21],['part5',493,519,77,-.33],
- ['part6',703,536,134,.05],['part7',625,538,79,-.24],['4-7',531,550,120,-.11],
- ['part3',266,524,100,-.65],['part0',380,478,197,.08],['part5',222,536,70,-.2],
- ['part6',475,558,91,-.22],['part3',755,550,90,.18]
- ];
- function piece(key,x,y,w,angle,rest=true){
-  const h=w*art[key].height/art[key].width;
-  const body=Bodies.rectangle(x,y,w*.75,h*.64,{chamfer:{radius:9},friction:.72,density:.00055});
-  body.collisionFilter.mask=1;Body.setAngle(body,angle);Body.setStatic(body,rest);addBody(body);
-  const item={body,w,h,key,carrier:null};scrap.push(item);return item;
- }
- for(const args of layout)piece(...args);
- bins=[makeBin(912,0),makeBin(1158,1),makeBin(1404,0)];
- for(const [key,dx,dy,w,angle] of [['part1',45,62,77,-.5],['4-7',-48,62,87,-.48],['part7',0,89,66,.19]]){
-  const item=piece(key,crane.x+dx,crane.y+dy,w,angle,false);
-  const joint=Constraint.create({pointA:{x:crane.x+dx,y:crane.y+dy},bodyB:item.body,length:3,stiffness:.2,damping:.24});
-  Composite.add(engine.world,joint);links.push({joint,item,dx,dy});item.carrier='magnet';
- }
+ finds=order.map(id=>({id,state:'hidden'}));
+ // Stagger separate bits of hardware into a low, irregular heap.
+ const rows=[{n:13,y:545},{n:12,y:510},{n:11,y:477},{n:9,y:444},{n:7,y:414},{n:4,y:390}];
+ rows.forEach(({n,y},row)=>{
+  for(let col=0;col<n;col++){
+   const key=looseParts[(col*7+row*5)%looseParts.length];
+   const x=437+(col-(n-1)/2)*40+Math.sin(col*3+row)*11;
+   const cy=y+Math.cos(col*4-row)*10;
+   const w=(key==='part3'||key==='4-4'?91:59)+((col*13+row*7)%22);
+   const h=Math.min(84,w*art[key].height/art[key].width);
+   const body=Bodies.rectangle(x,cy,w*.78,h*.72,{chamfer:{radius:6},friction:.64,density:.00065});
+   Body.setAngle(body,Math.sin(col*4+row*3)*.64);Body.setStatic(body,true);addBody(body);
+   scrap.push({body,w,h,key,carrier:null});
+  }
+ });
+ Events.on(engine,'collisionStart collisionActive',detectLanding);
  Events.on(engine,'collisionStart',e=>{if(phase==='play'&&e.pairs.some(p=>Math.max(p.bodyA.speed,p.bodyB.speed)>5))pitch(175,.07,.024,'triangle',76)});
  phase='play';$('menu').hidden=true;$('win').hidden=true;$('hud').hidden=false;$('controls').hidden=false;$('count').textContent='0/10';hideHint();audioStart();
 }
@@ -83,7 +68,7 @@ function hideHint(){clearTimeout(hintTimer);$('hint').classList.remove('visible'
 function hint(id,sticky=false){clearTimeout(hintTimer);$('hint').textContent=words[mode][id];$('hint').classList.add('visible');if(!sticky)hintTimer=setTimeout(hideHint,2400)}
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{audioStart();assets.then(()=>begin(+b.dataset.mode))});
 $('home').onclick=$('choose').onclick=showMenu;$('again').onclick=()=>begin(mode);
-function release(){for(const l of links){Composite.remove(engine.world,l.joint);l.item.carrier=null}links=[];charge=false;pitch(180,.15,.045,'triangle',65)}
+function release(){for(const l of links){Composite.remove(engine.world,l.joint);l.item.carrier=null;l.item.body.collisionFilter.mask=0xffffffff}links=[];charge=false;pitch(180,.15,.045,'triangle',65)}
 function clearInput(){keys.clear();touches.clear();held.clear();document.querySelectorAll('.held').forEach(b=>b.classList.remove('held'))}
 function refresh(){held.clear();for(const a of [...keys,...touches.values()])held.add(a);document.querySelectorAll('[data-action]').forEach(b=>b.classList.toggle('held',held.has(b.dataset.action)))}
 function press(a){if(a==='release')release();if(a==='down')charge=true}
@@ -97,58 +82,67 @@ window.addEventListener('keydown',e=>{const a=keyMap[e.code];if(!a||phase!=='pla
 window.addEventListener('keyup',e=>{keys.delete(keyMap[e.code]);refresh()});
 window.addEventListener('blur',()=>{clearInput();resetDrag()});
 function magnet(){
- if(!charge||!held.has('down'))return;
- const near=scrap.filter(s=>!s.carrier&&Math.abs(s.body.position.x-crane.x)<Math.max(76,s.w*.44)&&s.body.position.y>crane.y-9&&s.body.position.y-crane.y<Math.max(82,s.h*.54+25));
+ if(!charge||!held.has('down')||turn?.delivered)return;
+ const near=scrap.filter(s=>!s.carrier&&Math.abs(s.body.position.x-crane.x)<Math.max(76,s.w*.44)&&s.body.position.y>crane.y-9&&s.body.position.y-crane.y<Math.max(links.length?105:82,s.h*.54+25));
  near.sort((a,b)=>a.body.position.y-b.body.position.y);
  for(const s of near.slice(0,4-links.length)){
-  if(s.body.isStatic){
-   Body.setStatic(s.body,false);
-   for(const other of scrap){
-    const o=other.body.position,p=s.body.position;
-    if(other!==s&&other.body.isStatic&&o.y<p.y&&p.y-o.y<(s.h+other.h)*.43&&Math.abs(o.x-p.x)<(s.w+other.w)*.34)Body.setStatic(other.body,false);
-   }
+  if(!turn){
+   const f=finds.find(f=>f.state==='hidden');
+   if(!f)return;
+   const {x,y}=s.body.position;
+   Object.assign(f,{x:clamp(x,245,685),y:clamp(y+9,338,546),homeX:clamp(x,245,685),homeY:clamp(y+9,338,546),state:'buried'});
+   turn={f,cover:s,startX:x,startY:y,delivered:false};
   }
+  if(s.body.isStatic)Body.setStatic(s.body,false);
+  s.body.collisionFilter.mask=0;
+  s.turn=turn;
   const dx=clamp(s.body.position.x-crane.x,-47,47),dy=25+links.length*7;
   const joint=Constraint.create({pointA:{x:crane.x+dx,y:crane.y+dy},bodyB:s.body,length:6,stiffness:.16,damping:.22});
   Composite.add(engine.world,joint);links.push({joint,item:s,dx,dy});s.carrier='magnet';pitch(115,.09,.035,'triangle',170);
  }
 }
-function updateBins(dt){
- for(const b of bins){
-  b.x+=20*dt;
-  for(const s of scrap){
-   if(s.carrier==='magnet'||s.body.isStatic)continue;
-   const p=s.body.position;
-   s.body.collisionFilter.mask=p.x>728?3:1;
-   if(!s.carrier&&p.x>728&&Math.abs(p.x-b.x)<84&&p.y>297&&p.y<397&&s.body.velocity.y>=-.8){s.carrier=b}
-   if(s.carrier===b)Body.translate(s.body,{x:20*dt,y:0});
-  }
-  const wrapped=b.x>1524;
-  if(wrapped){
-   scrap=scrap.filter(s=>{if(s.carrier!==b)return true;Composite.remove(engine.world,s.body);return false});
-   b.x-=930;
-  }
-  for(const {body,dx,dy} of b.parts)Body.setPosition(body,{x:b.x+dx,y:360+dy},!wrapped);
+function carryMetal(){
+ for(const s of scrap){
+  if(s.carrier!=='belt')continue;
+  const body=s.body;
+  Body.setVelocity(body,{x:2.4,y:body.velocity.y});
+  Body.setAngularVelocity(body,body.angularVelocity*.85);
  }
+ scrap=scrap.filter(s=>{
+  if(s.carrier!=='belt'||s.body.position.x<1340+s.w/2)return true;
+  Composite.remove(engine.world,s.body);return false;
+ });
 }
-function covers(s,f){
- const p=s.body.position,dx=f.x-p.x,dy=f.y-p.y,a=s.body.angle;
- if(s.carrier||Math.abs(dx)>130||Math.abs(dy)>130)return false;
- return Math.abs(dx*Math.cos(a)+dy*Math.sin(a))<s.w*.43+10&&Math.abs(dy*Math.cos(a)-dx*Math.sin(a))<s.h*.42+10;
+function detectLanding(e){
+ for(const pair of e.pairs){
+  const {bodyA:a,bodyB:b}=pair;
+  const movingBed=b=>b.label==='belt'||b.label==='beltCargo';
+  const cargo=movingBed(a)?b:movingBed(b)?a:null;
+  if(!cargo)continue;
+  const s=scrap.find(s=>s.body===cargo);
+  if(!s||s.carrier||s.body.isStatic||s.body.position.x<724||s.body.position.y>414)continue;
+  cargo.label='beltCargo';
+  s.carrier='belt';
+  if(s.turn&&s.turn===turn&&!turn.delivered){turn.delivered=true;turn.f.state='free';turn.f.revealedAt=elapsed;}
+ }
 }
 function step(){
  const dt=1/60;elapsed+=dt;if(phase==='menu')return;
  if(phase==='play'){
  const vx=(Number(held.has('right'))-Number(held.has('left')))*5.5;
- crane.v=vx?crane.v+(vx-crane.v)*.19:0;crane.x=clamp(crane.x+crane.v,156,1254);
- crane.y=clamp(crane.y+(Number(held.has('down'))-Number(held.has('up')))*3.7,164,550);
+ crane.v=vx?crane.v+(vx-crane.v)*.19:0;crane.x=clamp(crane.x+crane.v,156,crane.y>330?728:1140);
+ crane.y=clamp(crane.y+(Number(held.has('down')&&!links.length)-Number(held.has('up')))*3.7,164,crane.x>730?330:550);
  if(hum)hum.frequency.setTargetAtTime(held.size?76:48,audioCtx.currentTime,.18);
  magnet();for(const l of links){l.joint.pointA.x=crane.x+l.dx;l.joint.pointA.y=crane.y+l.dy}
- updateBins(dt);Engine.update(engine,1000/60);
+ carryMetal();Engine.update(engine,1000/60);
+ if(turn?.f.state==='buried'){
+  const t=turn,p=t.cover.body.position;
+  if(Math.hypot(p.x-t.startX,p.y-t.startY)>22){t.f.state='revealed';t.f.revealedAt=elapsed;}
+ }
  for(const f of finds){
-  if(f.state==='hidden'&&!scrap.some(s=>covers(s,f)))f.state='free';
+
   if(f.state==='return'){f.x+=(f.homeX-f.x)*.22;f.y+=(f.homeY-f.y)*.22;if(Math.abs(f.x-f.homeX)+Math.abs(f.y-f.homeY)<1)f.state='free'}
-  if(f.state==='collect'){f.y+=4;f.scale*=.94;if(f.scale<.15){f.state='done';if(count===10&&finds.every(i=>i.state==='done'))finish()}}
+  if(f.state==='collect'){f.y+=4;f.scale*=.94;if(f.scale<.15){f.state='done';turn=null;if(count===10&&finds.every(i=>i.state==='done'))finish()}}
  }
  }
  for(const p of particles){p.x+=p.vx;p.y+=p.vy;p.vy+=.048;p.a+=p.spin}particles=particles.filter(p=>p.y<730);
@@ -166,10 +160,10 @@ function finish(){phase='win';clearInput();hideHint();$('controls').hidden=true;
 function drawBelt(){
  // Retain the painted conveyor housing; animate its tread and existing roller hubs.
  ctx.save();ctx.beginPath();ctx.moveTo(709,412);ctx.lineTo(746,389);ctx.lineTo(1280,389);ctx.lineTo(1280,412);ctx.closePath();ctx.clip();
- for(let x=670+(elapsed*20)%32;x<1320;x+=32)line(x,414,x+27,386,'#304358',2.5);
+ for(let x=670+(elapsed*144)%32;x<1320;x+=32)line(x,414,x+27,386,'#304358',2.5);
  ctx.restore();
  for(let x=754;x<1290;x+=77.6){
-  const a=elapsed*1.15;ctx.save();ctx.translate(x,434);ctx.rotate(a);
+  const a=elapsed*7.2;ctx.save();ctx.translate(x,434);ctx.rotate(a);
   line(-6,0,6,0,'#94a2b7',3);line(0,-5,0,5,'#94a2b7',3);ctx.restore();
  }
 }
@@ -177,28 +171,25 @@ function drawScene(){
  if(!art.hall?.naturalWidth)return;
  ctx.drawImage(art.hall,0,0,1280,720);
  const x=crane.x,y=crane.y;
- ctx.beginPath();ctx.moveTo(x+64,77);ctx.bezierCurveTo(x+90,175,x+190,163,x+242,81);ctx.strokeStyle='#1e2b38';ctx.lineWidth=5;ctx.stroke();
- line(x,84,x,y-47,'#253039',9);line(x+1,84,x+1,y-47,'#9eacb0',3);
+ ctx.beginPath();ctx.moveTo(x+64,77);ctx.bezierCurveTo(x+70,165,824,163,832,68);ctx.strokeStyle='#1e2b38';ctx.lineWidth=5;ctx.stroke();
+ round(826,60,13,12,3,'#475769');line(x,84,x,y-47,'#253039',9);line(x+1,84,x+1,y-47,'#9eacb0',3);
  for(let cy=88;cy<y-47;cy+=9)line(x-3,cy+3,x+3,cy,'#46535a',2);
  sprite('5-0',x,53,204,103);round(x+81,33,6,5,2,Math.sin(elapsed*3)>.5?'#ffeb88':'#d3913b');
  drawBelt();
- ctx.save();ctx.beginPath();ctx.rect(705,250,575,182);ctx.clip();
- for(const b of bins)sprite('5-'+(2+b.color),b.x,353,216,104);
- ctx.restore();
- for(const f of finds)if(f.state==='hidden')drawFind(f);
- for(const s of scrap){const p=s.body.position;sprite(s.key,p.x,p.y,s.w,s.h,s.body.angle)}
- // Foreground wall of each skip conceals the bottom of the load.
- ctx.save();ctx.beginPath();ctx.rect(705,250,575,182);ctx.clip();
- for(const b of bins){const im=art['5-'+(2+b.color)],cut=.39;ctx.drawImage(im,0,im.height*cut,im.width,im.height*(1-cut),b.x-108,301+104*cut,216,104*(1-cut))}
- ctx.restore();
+ for(const s of scrap){const p=s.body.position;if(s.carrier==='belt'){ctx.save();ctx.beginPath();ctx.rect(0,0,1212,720);ctx.clip()}sprite(s.key,p.x,p.y,s.w,s.h,s.body.angle);if(s.carrier==='belt')ctx.restore()}
+ sprite('intake',1208,349,144,114);
  sprite('5-1',crane.x,crane.y-6,191,123,crane.v*.005);
  sprite('5-4',112,489,224,184);
- for(const f of finds)if(f.state!=='hidden'&&f.state!=='done'&&f.state!=='drag')drawFind(f);
+ for(const f of finds)if(['revealed','free','return','collect'].includes(f.state))drawFind(f);
  if(drag)drawFind(drag.f);
  for(const p of particles){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.a);rect(-4,-2,9,5,p.color);ctx.restore()}
 }
 function drawFind(f){const k=mode+'-'+f.id,scale=f.state==='collect'?f.scale:1;
- if(f.state==='free'||f.state==='drag'){ctx.save();ctx.shadowColor='#fff4b1';ctx.shadowBlur=7;fit(k,f.x,f.y,74,63);ctx.restore()}else fit(k,f.x,f.y,74*scale,63*scale)}
+ if(['revealed','free','drag','return'].includes(f.state)){
+  ctx.save();const reveal=Math.min(1,(elapsed-(f.revealedAt||0))*5+.2);
+  ctx.globalAlpha=reveal;ctx.translate(f.x,f.y);ctx.scale(.88+.12*reveal,.88+.12*reveal);
+  round(-43,-38,86,76,16,'#fff8e7','#e3ad53');fit(k,0,0,72,63);ctx.restore();
+ }else fit(k,f.x,f.y,74*scale,63*scale)}
 let prev=0,acc=0;
 function frame(t){const dt=Math.min((t-prev)/1000,.08);prev=t;if(phase!=='menu'){acc+=dt;while(acc>=1/60){step();acc-=1/60}drawScene()}requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
